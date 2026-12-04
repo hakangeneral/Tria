@@ -1,1 +1,64 @@
 
+name: Build TRIA Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build installable APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract TRIA source archive
+        run: |
+          test -f tria-android-source.zip
+          mkdir app
+          unzip -q tria-android-source.zip -d app
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm install --no-audit --no-fund
+
+      - name: Build offline web app
+        working-directory: app
+        run: npm run build:android
+
+      - name: Generate Android project
+        working-directory: app
+        run: npx cap add android
+
+      - name: Copy web assets into Android app
+        working-directory: app
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Publish APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TRIA-Android-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
